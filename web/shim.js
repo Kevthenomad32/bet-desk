@@ -104,7 +104,7 @@ function sxRows(lg, docs, bar = 0.6) {
     return out;
   }
   for (const d of docs) for (const k of ['spread', 'total']) {
-    const c = d.calls?.[k]; if (!c || !(c.pWin >= bar) || c.far) continue;  // 'far' = model miles off the market: not a real call
+    const c = d.calls?.[k]; if (!c || !(c.pWin >= bar) || c.far || c.paused) continue;  // 'far' = model miles off the market: not a real call; 'paused' = book price only
     const label = k === 'spread' ? (c.side === 'home' ? `${d.home} ${sxLine(c.line)}` : `${d.away} ${sxLine(-c.line)}`) : `${c.side === 'over' ? 'Over' : 'Under'} ${c.line}`;
     let res = lg === 'cfb' ? (d.res?.[k] || null) : ({ won: 'hit', lost: 'miss', push: 'push' }[c.result] || null);
     const sc = d.final || d.score;
@@ -365,18 +365,20 @@ window.BD_renderCbb = async () => {
   const time = iso => iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
   // season record: every graded call, and the leans only
   const rec = (filter) => { let w = 0, l = 0, p = 0, u = 0;
-    for (const d of calls) for (const c of Object.values(d.calls || {})) { if (!c.result || !filter(c)) continue;
+    for (const d of calls) for (const [k, c] of Object.entries(d.calls || {})) { if (!c.result || !filter(c, k)) continue;
       const o = Number(c.price), dd = o > 0 ? o / 100 : 100 / -o;
       if (c.result === 'won') { w++; u += dd; } else if (c.result === 'lost') { l++; u -= 1; } else p++; }
     return `${w}–${l}${p ? '–' + p : ''} (${u >= 0 ? '+' : ''}${u.toFixed(1)}u)`; };
   const rows = (B?.games || []).slice().sort((a, b) => (a.start || '').localeCompare(b.start || ''));
   const cell = (c, kind, g) => { if (!c) return '<td>—</td>';
     const side = kind === 'spread' ? (c.side === 'home' ? g.home + ' ' + am(c.line) : g.away + ' ' + am(-c.line)) : c.side + ' ' + c.line;
+    if (c.paused) return `<td class="small">${esc(c.line)} <span class="muted">· paused, book price only</span></td>`;
     return `<td class="small">${esc(side)} <span class="muted">${am(c.price)}</span><br>${pct(c.pWin)}${c.lean ? ' <b style="color:var(--accent)">lean</b>' : ''}${c.far ? ' <span class="muted">· model far off the market, ignore</span>' : ''}` +
       `<br><span class="muted">${c.anchor === 'Pinnacle' ? 'vs Pinnacle ' + pct(c.pb) : 'no Pinnacle'}</span></td>`; };
   box.innerHTML = `<div class="row spread"><h2>College hoops</h2><span class="small muted">${B ? 'Updated ' + new Date(B.updated).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : ''}</span></div>
     <p class="small muted">Spread and total calls from the app's team ratings against Hard Rock's line, nudged from Pinnacle's fair price. Calls lock an hour before tip; a <b>lean</b> needs 53%+ at a normal price.
-    Record so far: leans ${rec(c => c.lean)} · all calls ${rec(() => true)}.</p>
+    Record so far: leans ${rec(c => c.lean)} · all calls ${rec(() => true)} · spread leans ${rec((c, k) => k === 'spread' && c.lean)} · total leans ${rec((c, k) => k === 'total' && c.lean)}.
+    <b>Total calls are paused</b> (the total leans fell behind for the season: 26–37 the week of Nov 23), so totals show the book's line only. Spreads are unchanged.</p>
     ${!B ? '<p>No college board yet. It fills in after the 9:31am run once TheRundown is connected.</p>' :
       !rows.length ? '<p>No college games priced today.</p>' :
       `<div class="tablewrap"><table><thead><tr><th>Game</th><th>Tip</th><th>Projection</th><th>Spread call</th><th>Total call</th></tr></thead><tbody>${rows.map(g =>

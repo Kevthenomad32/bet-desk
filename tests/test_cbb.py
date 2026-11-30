@@ -92,3 +92,11 @@ def test_debias_removes_a_slate_wide_squeeze():
     a, b = cbb.debias([(0.6 * x, x) for x in mk])
     assert abs(b - 1 / 0.6) < 1e-6 and abs(a) < 1e-6
     assert cbb.debias([(1, 2)] * 3) is None
+
+
+def test_totals_paused():
+    """CBB totals follow the book (total leans 26-37 the week of Nov 23 2026); spreads still use the model."""
+    t = cbb.call('total', 160.0, 13.5, 140.5, '-110', '-110', 140.5, '-105', '-115')
+    assert t['pm'] > 0.9 and abs(t['pf'] - t['pb']) < 1e-4 and t['paused'] and not t['lean']
+    s = cbb.call('spread', 8.0, 11.0, -2.5, '-110', '-110', -2.5, '-108', '-112')
+    assert abs(s['pf'] - s['pb']) > 0.01 and 'paused' not in s

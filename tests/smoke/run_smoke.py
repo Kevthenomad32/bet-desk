@@ -15,7 +15,7 @@ call = lambda side, line, price, pw, lean, res=None: {'side': side, 'line': line
 backup['docs'] += [
     {'coll': '', 'id': 'cbbBoard', 'data': {'updated': '2026-11-03T14:31:00Z', 'date': '2026-11-03', 'unmatched': 2, 'games': [
         {'away': 'Duke', 'home': 'Kansas', 'start': '2026-11-04T00:30:00Z', 'neutral': True, 'proj': {'margin': 2.1, 'total': 151.4, 'gp': 1},
-         'calls': {'spread': call('home', -1.5, -110, 0.531, True), 'total': call('under', 152.5, -108, 0.512, False)}}]}},
+         'calls': {'spread': call('home', -1.5, -110, 0.531, True), 'total': {**call('under', 152.5, -108, 0.512, False), 'paused': True}}}]}},
     {'coll': 'ledger/cbbgl', 'id': 'cbb-2026-11-03-x-at-y', 'data': {'calls': {'spread': call('away', 3.5, -110, 0.54, True, 'won')}}}]
 backup['docs'] += [{'coll': '', 'id': 'softSpots', 'data': {'week': 10, 'updated': 'Nov 11', 'sourceUrl': 'https://propsmadness.com/nfl/props/cheat-sheet', 'games': [
     {'away': 'Chargers', 'home': 'Ravens', 'start': os.environ.get('SOFT_START', '2099-01-01T01:15:00Z'), 'time': 'Mon 8:15 PM ET', 'sides': [

@@ -80,7 +80,9 @@ Every night the settle job compares what the model said (its raw over chance) wi
 
 **Book-only markets.** Where the model's projection hasn't beaten the line, the app uses the book's no-vig price instead: NBA points and NFL passing, rushing and receiving yards (rushing and receiving were added Nov 26 2026, after 1,011 graded props showed overs hitting 39–48% wherever the projection sat against the line). Each of these markets gets its own lean, fitted nightly on the book's price itself (`ba`/`bb` in the `calibration` doc, after 60 graded props, pulled firmly toward no change). The model's numbers are still logged, so a market can be switched back on once it earns it.
 
-**NBA totals are paused** (Nov 26 2026: the model's total calls went 91–114). They follow the book's price, never count as a lean, and stay out of the 60%+ tracker. Spreads are unchanged.
+**NBA totals are paused** (Nov 26 2026: the model's total calls went 91–114). They follow the book's price, never count as a lean, and stay out of the 60%+ tracker. Spreads are unchanged. **College basketball totals are paused** the same way (Nov 30 2026: total leans went 26–37 the week of Nov 23 and trail for the season); CBB spreads are unchanged.
+
+**NBA game-line grading.** The 12:31am/2:31am settle job grades locked NBA spread and total calls from the archived final scores (the page still grades them too when the NBA tab is open).
 
 **Price check.** Typing a single into the Add bet form compares your odds with Pinnacle's no-vig fair price at the same line and names the best price at DraftKings, FanDuel, BetMGM or Caesars when it beats yours.
 

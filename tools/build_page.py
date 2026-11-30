@@ -166,7 +166,9 @@ rep("  const mk=(LEG_MKT.find(([re])=>re.test(m[4]))||[])[1]; if(!mk) return nul
 # --- NBA totals paused (Nov 26 2026): the model's total calls went 91-114 (-15.9%) on 205 graded games while its spreads went 110-95.
 #     Totals now follow the book's no-vig price (weight 0, so no leans and nothing reaches the 60%+ tracker); the record stays visible. ---
 rep("  return {m, spread:cfbMarket('spread',g2,NGL_W), total:cfbMarket('total',g2,NGL_W)}; }",
-    "  return {m, spread:cfbMarket('spread',g2,NGL_W), total:cfbMarket('total',g2,NGL_TOTAL_W)}; }")
+    "  const tot=cfbMarket('total',g2,NGL_TOTAL_W); return {m, spread:cfbMarket('spread',g2,NGL_W), total:tot&&{...tot, lean:false, paused:true}}; }")
+rep("    for(const k of ['spread','total']){ const c=d.calls?.[k]; if(!c||!(c.pWin>=0.6)) continue;",
+    "    for(const k of ['spread','total']){ const c=d.calls?.[k]; if(!c||c.paused||!(c.pWin>=0.6)) continue;")
 rep("const NGL_W=.3, NGL_HCA=2.0, NGL_SD={s:14.3,t:18.8};", "const NGL_W=.3, NGL_TOTAL_W=0, NGL_HCA=2.0, NGL_SD={s:14.3,t:18.8};  // totals paused: book price only (91-114 through Nov 25)")
 rep("  const msg=$('#nglMsg'); msg.hidden=!NGL.err; msg.textContent=NGL.err||'';",
     "  const msg=$('#nglMsg'); msg.hidden=false; msg.textContent=NGL.err||'Total calls are paused: the model went 91–114 on totals, so they now show the book\\'s own price and never count as a best bet. Spreads are unchanged.';")

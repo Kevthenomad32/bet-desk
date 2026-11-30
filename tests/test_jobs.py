@@ -317,6 +317,26 @@ def test_longest_and_receptions_markets():
         assert parse_label(unreadable) is None, unreadable
 
 
+def test_settle_grades_nba_game_lines(monkeypatch):
+    """NBA spread/total calls are graded overnight from the archive (the page only graded them while the NBA tab was open)."""
+    from jobs import ledger_jobs as L
+    monkeypatch.setattr(L, 'archive_range', lambda *a, **k: None)
+    monkeypatch.setattr(L.calibrate, 'run', lambda db: 'cal')
+    call = lambda side, line: {'side': side, 'line': line, 'price': -110}
+    docs = [{'coll': 'ledger/nbagl', 'id': 'nba-2026-11-25-spurs-at-trail-blazers', 'data': {'date': '2026-11-25', 'home': 'Trail Blazers', 'away': 'Spurs',
+             'gameStart': '2026-11-26T03:00:00Z', 'graded': False, 'calls': {'spread': call('home', 3.5), 'total': call('under', 225.5)}}},
+            {'coll': 'ledger/nbagl', 'id': 'nba-2099-01-01-a-at-b', 'data': {'date': '2099-01-01', 'home': 'Knicks', 'away': 'Celtics', 'gameStart': '2099-01-02T00:00:00Z',
+             'graded': False, 'calls': {'spread': call('away', -2.5)}}}]
+    games = [{'id': 'g1', 'league': 'nba', 'date': '2026-11-25', 'home': 'Trail Blazers', 'away': 'Spurs', 'home_score': 110, 'away_score': 112, 'status': 'final'}]
+    db = FakeDB(docs, tables={'games': games, 'player_games': []})
+    msg = L.settle(db)
+    d = db.get('ledger/nbagl/nba-2026-11-25-spurs-at-trail-blazers')
+    assert d['graded'] and d['score'] == {'away': 112, 'home': 110}
+    assert d['res'] == {'spread': 'hit', 'total': 'hit'}  # lost by 2 with +3.5 covers; 222 < 225.5
+    assert not db.get('ledger/nbagl/nba-2099-01-01-a-at-b')['graded'] and '1 NBA game-line calls graded' in msg
+    assert L.gl_result('spread', call('home', -2.0), 100, 102) == 'push' and L.gl_result('total', call('over', 200.0), 100, 100) == 'push'
+
+
 def test_soft_spots_expire_after_last_game():
     import datetime as dt
     from jobs.ledger_jobs import soft_spots_expired

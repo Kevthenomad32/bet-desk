@@ -628,7 +628,7 @@ function sixtyRows(){
       out.push({date:d.date, game:d.game, start:d.gameStart, label:`${r.player} ${over?'o':'u'}${r.line} ${SIXTY_MKTS[r.market]}`, market:r.market, odds, priced, conf, res, shown:r.result}); } }
   // NBA spreads and totals (locked game-line calls); the model's win chance here is already blended with the book
   for(const d of S.nbagl||[]){ if(S.sixtyVer!=='all'&&String(d.date)<SIXTY_SINCE) continue;
-    for(const k of ['spread','total']){ const c=d.calls?.[k]; if(!c||!(c.pWin>=0.6)) continue;
+    for(const k of ['spread','total']){ const c=d.calls?.[k]; if(!c||c.paused||!(c.pWin>=0.6)) continue;
       out.push({date:d.date, game:d.game, start:d.gameStart, label:cfbPick(k,c,d.away,d.home), market:k, odds:amerN(c.price)??-110, priced:true, conf:c.pWin, res:d.graded?(d.res?.[k]||null):null, shown:d.score?`${d.score.away}–${d.score.home}`:''}); } }
   return out;
 }
@@ -2384,7 +2384,7 @@ function nglModel(g){ const T=S.nba?.teams, A=T?.[nglNick(g.a)], H=T?.[nglNick(g
   const pace=(A.off.pace+H.off.pace)/2, pa=(A.off.ortg+H.def.drtg)/2*pace/100, ph=(H.off.ortg+A.def.drtg)/2*pace/100;
   return {sm:ph-pa+NGL_HCA, tm:pa+ph, pa, ph, gp:Math.min(A.gp||0,H.gp||0)}; }
 function nglCalls(g){ const m=nglModel(g); if(!m) return null; const g2={...g, sm:m.sm, ss:g.ss>0?g.ss:NGL_SD.s, tm:m.tm, ts:g.ts>0?g.ts:NGL_SD.t, hwp:null};
-  return {m, spread:cfbMarket('spread',g2,NGL_W), total:cfbMarket('total',g2,NGL_TOTAL_W)}; }
+  const tot=cfbMarket('total',g2,NGL_TOTAL_W); return {m, spread:cfbMarket('spread',g2,NGL_W), total:tot&&{...tot, lean:false, paused:true}}; }
 const nglDocFor=g=>(S.nbagl||[]).find(d=>d.away===nglNick(g.a)&&d.home===nglNick(g.h)&&Math.abs(Date.parse(d.gameStart)-Date.parse(g.s))<864e5)||null;
 function nglFromOdds(){ const o=S.nbaOdds; if(!o){ NGL.rows=null; return; } const t=(l,a,b)=>l==null?'':[l,a??-110,b??-110].join(',');
   NGL.rows=(o.games||[]).map(g=>({a:g.away,h:g.home,s:g.start,st:'',sa:null,sh:null,r:[t(g.spread?.home,g.spread?.homeOdds,g.spread?.awayOdds),t(g.total?.line,g.total?.overOdds,g.total?.underOdds),(g.ml?.home&&g.ml?.away)?[0,g.ml.home,g.ml.away].join(','):'','','','','','','','',''].join('|')}));
