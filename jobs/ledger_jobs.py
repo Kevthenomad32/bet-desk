@@ -92,6 +92,32 @@ def soft_spots_expired(doc, now=None):
     return bool(starts) and (now or now_utc()) > max(starts) + dt.timedelta(hours=4)
 
 
+def gl_result(kind, c, away_score, home_score):
+    """'hit' / 'miss' / 'push' for a locked game-line call (same rules as the page: the spread line is the home team's)."""
+    if kind == 'spread':
+        v = home_score - away_score + float(c['line'])
+        return 'push' if v == 0 else ('hit' if (v > 0) == (c['side'] == 'home') else 'miss')
+    t = away_score + home_score
+    return 'push' if t == float(c['line']) else ('hit' if (t > float(c['line'])) == (c['side'] == 'over') else 'miss')
+
+
+def grade_nbagl(db):
+    """Grade locked NBA game-line calls (ledger/nbagl) whose game is final in the archive."""
+    n = 0
+    for d in db.list('ledger/nbagl'):
+        if d.get('graded') or not d.get('gameStart') or parse_iso(d['gameStart']) > now_utc() - D(hours=3):
+            continue
+        day = d.get('date') or et_date(d['gameStart'])
+        g = next((g for g in _games(db, 'nba', day, day) if g['home'] == d.get('home') and g['away'] == d.get('away') and (g.get('status') or 'final') == 'final'), None)
+        if not g or g.get('home_score') is None or g.get('away_score') is None or g['home_score'] + g['away_score'] == 0:
+            continue
+        sa, sh = int(g['away_score']), int(g['home_score'])
+        res = {k: gl_result(k, c, sa, sh) for k, c in (d.get('calls') or {}).items() if k in ('spread', 'total')}
+        db.merge(f"ledger/nbagl/{d['_id']}", {'score': {'away': sa, 'home': sh}, 'res': res, 'graded': True, 'gradedAt': iso(now_utc()), 'gradedBy': 'task'})
+        n += 1
+    return n
+
+
 def settle(db):
     t = now_et(); today = t.date()
     archive_range(db, 'nba', today - D(days=2), today)
@@ -134,6 +160,10 @@ def settle(db):
         db.set(f"ledger/shadow/{d['_id']}", {**{k: v for k, v in d.items() if k != '_id'}, 'graded': True, 'gradedAt': iso(now_utc())}); n += 1
     if n:
         out.append(f'{n} games of logged props graded')
+    # NBA spreads & totals calls: graded here from the archived finals (the page also grades them, but only while the NBA tab is open)
+    k = grade_nbagl(db)
+    if k:
+        out.append(f'{k} NBA game-line calls graded')
     # refit the probability calibration on everything graded so far (used by the next model runs and the app)
     try:  # graded props may also come from the app page, so refit every night
         out.append(calibrate.run(db))
