@@ -32,10 +32,11 @@ backup['docs'] += [{'coll': '', 'id': 'nbaOdds', 'data': {'updated': '2026-11-03
     'props': [{'player': 'Jalen Brunson', 'team': 'Knicks', 'market': 'pts', 'line': 26.5, 'odds': '-125', 'uodds': '-105', 'book': 'Hard Rock (FL)', 'pinO': '-108', 'pinU': '-112',
                'bestO': '-110', 'bestU': '+100', 'bestOBook': 'DraftKings', 'bestUBook': 'FanDuel'}]}}]
 # PropsMadness: a graded past sheet (record) and a sheet Claude "reads" from an upload (tonight)
-backup['docs'] += [{'coll': 'ledger/pm', 'id': '2026-11-29', 'data': {'date': '2026-11-29', 'source': 'PropsMadness', 'graded': True, 'picks': [
-    {'market': 'pts', 'side': 'over', 'player': 'D. Sabonis', 'team': 'SAC', 'opp': 'NOP', 'line': 14.5, 'odds': '-113', 'uodds': '-114', 'grade': 'A', 'res': 'hit', 'result': 19},
-    {'market': 'reb', 'side': 'under', 'player': 'A. Sarr', 'team': 'WAS', 'opp': 'CHA', 'line': 5.5, 'odds': '-128', 'uodds': '-102', 'grade': 'F', 'res': 'miss', 'result': 8,
-     'hr': {'line': 6.5, 'odds': '-110', 'uodds': '-110'}, 'hrRes': 'miss'}]}}]
+backup['docs'] += [{'coll': '', 'id': 'pmTally', 'data': {'days': ['2026-11-29'], 'updated': '2026-11-30T05:31:00Z', 'groups': {
+    'all': {'w': 1, 'l': 1, 'p': 0, 'v': 0, 'u': -0.115, 'hw': 0, 'hl': 1, 'hu': -1.0},
+    'side:over': {'w': 1, 'l': 0, 'p': 0, 'v': 0, 'u': 0.885, 'hw': 0, 'hl': 0, 'hu': 0}, 'side:under': {'w': 0, 'l': 1, 'p': 0, 'v': 0, 'u': -1.0, 'hw': 0, 'hl': 1, 'hu': -1.0},
+    'mkt:pts': {'w': 1, 'l': 0, 'p': 0, 'v': 0, 'u': 0.885, 'hw': 0, 'hl': 0, 'hu': 0}, 'mkt:reb': {'w': 0, 'l': 1, 'p': 0, 'v': 0, 'u': -1.0, 'hw': 0, 'hl': 1, 'hu': -1.0},
+    'grade:A': {'w': 1, 'l': 0, 'p': 0, 'v': 0, 'u': 0.885, 'hw': 0, 'hl': 0, 'hu': 0}, 'grade:F': {'w': 0, 'l': 1, 'p': 0, 'v': 0, 'u': -1.0, 'hw': 0, 'hl': 1, 'hu': -1.0}}}}]
 PM_SHEET = {'date': None, 'stat': 'points', 'picks': [
     {'side': 'over', 'player': 'J. Brunson', 'pos': 'G', 'team': 'NYK', 'opp': 'BOS', 'home': True, 'grade': 'A', 'line': 26.5, 'odds': '-113', 'uodds': '-114', 'last5': '4/5', 'avg': 28.1,
      'ranks': [['DEF RTG', 26], ['DEF POS', 30], ['PAINT PTS', 24]]},

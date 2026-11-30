@@ -36,17 +36,33 @@ def test_grade_doc():
     assert p[1]['res'] == 'hit' and p[2]['res'] == 'push' and p[3]['res'] == 'void' and 'res' not in p[4]
 
 
-def test_grade_job_closes_days(monkeypatch):
+def test_grade_job_folds_and_deletes(monkeypatch):
+    """Sheets aren't kept: a fully graded day goes into the pmTally doc and its sheet is deleted."""
     monkeypatch.setattr(pm, 'now_et', lambda: dt.datetime(2026, 12, 1, 0, 31))
-    pick = lambda name, team: {'market': 'ast', 'side': 'over', 'player': name, 'team': team, 'line': 3.5}
-    db = FakeDB([{'coll': 'ledger/pm', 'id': '2026-11-30', 'data': {'date': '2026-11-30', 'picks': [pick('G. Allen', 'CHA'), pick('J. Murray', 'DEN')]}},
+    pick = lambda name, team, side='over', grade='A', **k: {'market': 'ast', 'side': side, 'player': name, 'team': team, 'line': 3.5, 'odds': '+117', 'uodds': '-157', 'grade': grade, **k}
+    db = FakeDB([{'coll': 'ledger/pm', 'id': '2026-11-30', 'data': {'date': '2026-11-30', 'picks': [
+                     pick('G. Allen', 'CHA', hr={'line': 3.5, 'odds': '+120', 'uodds': '-150'}), pick('Mikel Brown Jr.', 'BKN', side='under', grade='C'), pick('J. Murray', 'DEN')]}},
                  {'coll': 'ledger/pm', 'id': '2026-12-01', 'data': {'date': '2026-12-01', 'picks': [pick('G. Allen', 'CHA')]}}],
                 tables={'player_games': ROWS})
-    assert pm.grade(db) == 1
-    d = db.get('ledger/pm/2026-11-30')
-    assert d['picks'][0]['res'] == 'hit' and not d.get('graded')           # Murray still waiting
-    assert 'res' not in db.get('ledger/pm/2026-12-01')['picks'][0]           # tonight's sheet isn't graded before its games
-    assert pm.grade(db) == 0                                                # nothing new: not counted twice
-    monkeypatch.setattr(pm, 'now_et', lambda: dt.datetime(2026, 12, 3, 2, 31))
+    assert pm.grade(db) == 2
+    kept = db.get('ledger/pm/2026-11-30')
+    assert kept and kept['picks'][0]['res'] == 'hit' and db.get('pmTally') is None   # Murray's game isn't final: day stays open, nothing tallied yet
+    assert 'res' not in db.get('ledger/pm/2026-12-01')['picks'][0]                     # tonight's sheet isn't graded before its games
+    assert pm.grade(db) == 0                                                          # nothing new: not counted twice
+    monkeypatch.setattr(pm, 'now_et', lambda: dt.datetime(2026, 12, 3, 2, 31))       # 3 days on: the day closes with Murray ungraded
     pm.grade(db)
-    assert db.get('ledger/pm/2026-11-30')['graded']                          # closed after 3 days
+    assert db.get('ledger/pm/2026-11-30') is None                                     # sheet deleted
+    t = db.get('pmTally')
+    assert t['days'] == ['2026-11-30']
+    a = t['groups']['all']
+    assert (a['w'], a['l']) == (2, 0) and abs(a['u'] - (1.17 + 100 / 157)) < 1e-3     # Allen o3.5 +117 hit, Brown u3.5 -157 hit
+    assert (a['hw'], a['hl']) == (1, 0) and abs(a['hu'] - 1.2) < 1e-9                # graded at Hard Rock +120 when it had the prop
+    assert t['groups']['side:under']['w'] == 1 and t['groups']['grade:C']['w'] == 1 and t['groups']['mkt:ast']['w'] == 2
+
+
+def test_fold_never_counts_a_day_twice(monkeypatch):
+    monkeypatch.setattr(pm, 'now_et', lambda: dt.datetime(2026, 12, 1, 0, 31))
+    t = pm.fold({}, [{'market': 'pts', 'side': 'over', 'res': 'miss', 'odds': '-110', 'grade': 'B'}], '2026-11-30')
+    db = FakeDB([{'coll': '', 'id': 'pmTally', 'data': t}, {'coll': 'ledger/pm', 'id': '2026-11-30', 'data': {'date': '2026-11-30', 'picks': []}}])
+    pm.grade(db)
+    assert db.get('pmTally')['groups']['all']['l'] == 1 and db.get('ledger/pm/2026-11-30') is None

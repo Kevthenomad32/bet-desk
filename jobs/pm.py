@@ -5,10 +5,13 @@ from the archived box scores, so the app can show whether the sheet beats the li
 A pick: {market: pts|reb|ast|fg3, side: over|under (best matchups = over, worst = under), grade, player ('G. Allen'),
 team ('CHA'), opp, line, odds, uodds (the sheet's prices), last5 ('3/5'), avg, ranks: [[label, n], ...] (#1 tough .. #30 soft),
 hr: {line, odds, uodds, pinO, pinU} (Hard Rock and Pinnacle when the sheet was uploaded, if the app matched the prop)}.
-Graded fields: result (the stat), res (hit | miss | push | void = didn't play), and hrRes (graded at Hard Rock's line)."""
+Graded fields: result (the stat), res (hit | miss | push | void = didn't play), and hrRes (graded at Hard Rock's line).
+
+Sheets aren't kept (Kev, Nov 30 2026): once a day is fully graded its results are folded into the running tally doc 'pmTally'
+(W-L and units overall, by side, stat and grade, at the sheet's prices and at Hard Rock's line) and the day's doc is deleted."""
 import datetime as dt
 
-from .common import fix_ab, norm, now_et
+from .common import dec, fix_ab, iso, norm, now_et, now_utc
 from .legs import stat_value
 
 MARKETS = ('pts', 'reb', 'ast', 'fg3')
@@ -58,8 +61,43 @@ def grade_doc(doc, rows):
     return waiting
 
 
+def groups_of(p):
+    """Tally groups a graded pick counts in."""
+    return ['all', 'side:' + p['side'], 'mkt:' + p['market'], 'grade:' + ((p.get('grade') or '?')[0].upper())]
+
+
+def fold(tally, picks, day):
+    """Add one day's graded picks to the running tally (units = 1 unit staked per pick, at the sheet's price; 'h*' at Hard Rock's line and price)."""
+    tally = dict(tally or {}); G = tally.setdefault('groups', {})
+    for p in picks:
+        r = p.get('res')
+        if not r:
+            continue
+        price = p.get('odds') if p['side'] == 'over' else p.get('uodds')
+        hr = p.get('hr') or {}; hprice = hr.get('odds') if p['side'] == 'over' else hr.get('uodds')
+        for k in groups_of(p):
+            g = G.setdefault(k, {'w': 0, 'l': 0, 'p': 0, 'v': 0, 'u': 0.0, 'hw': 0, 'hl': 0, 'hu': 0.0})
+            if r == 'void':
+                g['v'] += 1
+            elif r == 'push':
+                g['p'] += 1
+            elif r == 'hit':
+                g['w'] += 1; g['u'] = round(g['u'] + (dec(price) or 1.909) - 1, 4)
+            else:
+                g['l'] += 1; g['u'] = round(g['u'] - 1, 4)
+            hres = p.get('hrRes')
+            if hres == 'hit':
+                g['hw'] += 1; g['hu'] = round(g['hu'] + (dec(hprice) or 1.909) - 1, 4)
+            elif hres == 'miss':
+                g['hl'] += 1; g['hu'] = round(g['hu'] - 1, 4)
+    tally['days'] = sorted(set(tally.get('days') or []) | {day})
+    tally['updated'] = iso(now_utc())
+    return tally
+
+
 def grade(db):
-    """Grade ledger/pm days whose games are over (from yesterday back). A day closes once every pick is graded, or after 3 days."""
+    """Grade ledger/pm days whose games are over (from yesterday back). A day closes once every pick is graded, or after 3 days;
+    a closed day is folded into the 'pmTally' doc and deleted."""
     today = now_et().date(); n = 0
     for d in db.list('ledger/pm'):
         day = d.get('date') or d['_id']
@@ -69,8 +107,12 @@ def grade(db):
         doc = {k: v for k, v in d.items() if k != '_id'}
         before = sum(1 for p in doc.get('picks') or [] if p.get('res'))
         waiting = grade_doc(doc, rows)
-        if not waiting or dt.date.fromisoformat(day) <= today - dt.timedelta(days=3):
-            doc['graded'] = True
-        db.set(f"ledger/pm/{d['_id']}", doc)
         n += sum(1 for p in doc.get('picks') or [] if p.get('res')) - before
+        if not waiting or dt.date.fromisoformat(day) <= today - dt.timedelta(days=3):
+            tally = db.get('pmTally') or {}
+            if day not in (tally.get('days') or []):  # never count a day twice
+                db.set('pmTally', fold(tally, doc.get('picks') or [], day))
+            db.delete(f"ledger/pm/{d['_id']}")
+        else:
+            db.set(f"ledger/pm/{d['_id']}", doc)  # some players' games aren't final yet: keep for the next run
     return n
