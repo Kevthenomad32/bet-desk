@@ -84,6 +84,8 @@ Every night the settle job compares what the model said (its raw over chance) wi
 
 **NBA game-line grading.** The 12:31am/2:31am settle job grades locked NBA spread and total calls from the archived final scores (the page still grades them too when the NBA tab is open).
 
+**PropsMadness NBA cheat sheets.** On the NBA tab, **Add today's sheets** takes the day's board screenshots (points, rebounds, assists, threes: top 5 best matchups = over, worst = under). Claude reads them into `ledger/pm/<date>`, with Hard Rock's line and Pinnacle's price at upload time. The panel shows tonight's picks against the current Hard Rock price and Pinnacle's fair price, and the settle job grades every pick overnight (`jobs/pm.py`), at the sheet's line and at Hard Rock's. The sheet is **not in the model**: it gets a say only if its record beats the line over about 150 graded picks.
+
 **Price check.** Typing a single into the Add bet form compares your odds with Pinnacle's no-vig fair price at the same line and names the best price at DraftKings, FanDuel, BetMGM or Caesars when it beats yours.
 
 ## TheRundown (optional, Starter plan)
