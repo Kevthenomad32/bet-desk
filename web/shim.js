@@ -179,6 +179,9 @@ function sixtyForVisible() { for (const lg of Object.keys(SX)) { const t = docum
 function valueForVisibleNba() { const t = document.getElementById('tab-nba'); if (t && !t.hidden && window.BD_renderPm) window.BD_renderPm(); }
 document.addEventListener('click', e => { if (e.target.closest && e.target.closest('nav.tabs button')) setTimeout(valueForVisibleNba, 50); });
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(valueForVisibleNba, 500)); else setTimeout(valueForVisibleNba, 500);
+// also whenever the NBA tab is shown some other way (restored on load, links, swipes)
+(function watchNbaTab() { const t = document.getElementById('tab-nba'); if (!t) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watchNbaTab); return; }
+  new MutationObserver(() => { if (!t.hidden) valueForVisibleNba(); }).observe(t, { attributes: true, attributeFilter: ['hidden'] }); })();
 document.addEventListener('click', e => { if (e.target.closest && e.target.closest('nav.tabs button')) setTimeout(sixtyForVisible, 50); });
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(sixtyForVisible, 500)); else setTimeout(sixtyForVisible, 500);
 // ---------- Price check: as you type a single into the bet form, compare your price with Pinnacle's fair price and the best US book ----------
