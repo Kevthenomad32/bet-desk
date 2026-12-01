@@ -151,7 +151,7 @@ async function renderSixtyFor(lg) {
       done.sort((x, y) => String(y.date).localeCompare(String(x.date)) || y.conf - x.conf).map(r => `<tr><td class="small muted">${String(r.date).slice(5)}</td><td>${esc(r.label)} <span class="small muted">${sxPct(r.conf)}</span></td><td class="r num ${r.res === 'push' ? '' : r.res === 'hit' ? 'pos' : 'neg'}">${esc(r.shown ?? '')} ${r.res === 'push' ? 'P' : r.res === 'hit' ? '✓' : '✗'}</td><td class="r num">${sxAm(r.odds)}</td></tr>`).join('')}</table></div></details>`;
 }
 // ---------- Value finder: Hard Rock prices that beat Pinnacle's no-vig fair price (the 'value' doc, rebuilt every hour) ----------
-const VAL_LG = { nfl: 'tab-nfl', nba: 'tab-nba', cbb: 'tab-cbb' };
+const VAL_LG = { nfl: 'tab-nfl', cbb: 'tab-cbb' };  // NBA: the PropsMadness section takes the value finder's place (Kev, Dec 1 2026)
 async function renderValueFor(lg) {
   const tab = document.getElementById(VAL_LG[lg]); if (!tab) return;
   let box = tab.querySelector('.bd-value');
@@ -176,7 +176,7 @@ document.addEventListener('click', e => { const b = e.target.closest && e.target
   try { localStorage.setItem('bd-valkind-' + lg, b.dataset.k); } catch (_) {} window.BD_renderValue(lg); });
 window.BD_renderSixty = lg => renderSixtyFor(lg).catch(e => console.error('60% tracker', lg, e));
 function sixtyForVisible() { for (const lg of Object.keys(SX)) { const t = document.getElementById(SX[lg].tab); if (t && !t.hidden) { if (VAL_LG[lg]) window.BD_renderValue(lg); window.BD_renderSixty(lg); } } }
-function valueForVisibleNba() { const t = document.getElementById('tab-nba'); if (t && !t.hidden) { window.BD_renderValue('nba'); window.BD_renderPm && window.BD_renderPm(); } }
+function valueForVisibleNba() { const t = document.getElementById('tab-nba'); if (t && !t.hidden && window.BD_renderPm) window.BD_renderPm(); }
 document.addEventListener('click', e => { if (e.target.closest && e.target.closest('nav.tabs button')) setTimeout(valueForVisibleNba, 50); });
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(valueForVisibleNba, 500)); else setTimeout(valueForVisibleNba, 500);
 document.addEventListener('click', e => { if (e.target.closest && e.target.closest('nav.tabs button')) setTimeout(sixtyForVisible, 50); });
@@ -358,10 +358,10 @@ async function pmTally() {
   const { data } = await sb.from('docs').select('data').eq('uid', me).eq('coll', '').eq('id', 'pmTally').maybeSingle();
   return data?.data || null;
 }
-async function renderPmFor() {
+async function renderPmFor() {  // drawn where the NBA value finder used to be
   const tab = document.getElementById('tab-nba'); if (!tab) return;
   let box = tab.querySelector('.bd-pm');
-  if (!box) { box = document.createElement('div'); box.className = 'panel bd-pm'; const v = tab.querySelector('.bd-value'); v ? v.after(box) : tab.prepend(box); box.innerHTML = '<h2>PropsMadness</h2><p class="small muted">Loading…</p>'; }
+  if (!box) { box = document.createElement('div'); box.className = 'panel bd-pm'; const first = tab.querySelector('.panel'); first ? first.after(box) : tab.prepend(box); box.innerHTML = '<h2>PropsMadness</h2><p class="small muted">Loading…</p>'; }
   const [docs, odds, tally] = await Promise.all([pmDocs(), pcDoc('nbaOdds'), pmTally()]);
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
   const tonight = docs.find(d => d.date === today);

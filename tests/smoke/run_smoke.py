@@ -133,7 +133,8 @@ with sync_playwright() as p:
         pg.fill('#bf-label', 'Brunson o26.5 pts'); pg.fill('#bf-odds', '-125'); pg.wait_for_timeout(900); pg.set_viewport_size({'width': 390, 'height': 844})
         pg.eval_on_selector('#bdPriceCheck', 'e=>e.scrollIntoView({block:"center"})'); pg.wait_for_timeout(200); pg.screenshot(path=os.environ['PCSHOT']); pg.set_viewport_size({'width': 1200, 'height': 900})
     pg.click('#t-nba'); pg.wait_for_timeout(1500)
-    pg.wait_for_timeout(800); res['nba_value'] = pg.inner_text('#tab-nba .bd-value')[-220:].replace('\n', ' | ')
+    pg.wait_for_timeout(800); res['nba_value_gone'] = pg.query_selector('#tab-nba .bd-value') is None
+    res['nba_order'] = pg.evaluate("[...document.querySelectorAll('#tab-nba > .panel')].slice(0,3).map(p=>p.id||p.className)")
     res['pm_empty'] = pg.inner_text('#tab-nba .bd-pm').replace('\n', ' | ')[:400]
     pg.set_input_files('#tab-nba .bd-pm-file', files=[{'name': 'points.png', 'mimeType': 'image/png', 'buffer': b'\x89PNG fake'}]); pg.wait_for_timeout(1500)
     res['pm_tonight'] = pg.inner_text('#tab-nba .bd-pm').replace('\n', ' | ')[:900]
