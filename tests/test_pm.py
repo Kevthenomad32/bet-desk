@@ -30,7 +30,9 @@ def test_grade_doc():
                      {'market': 'pts', 'side': 'under', 'player': 'M. Johnson Jr.', 'team': 'DAL', 'line': 6.0},
                      {'market': 'ast', 'side': 'under', 'player': 'Alperen Sengun', 'team': 'HOU', 'line': 6.5},
                      {'market': 'pts', 'side': 'over', 'player': 'J. Murray', 'team': 'DEN', 'line': 22.5}]}
+    doc['picks'].append({'market': 'pts', 'side': 'over', 'player': 'V. Wembanyama', 'team': 'OKC', 'line': 30.5})  # OKC played, he isn't in its box score
     assert pm.grade_doc(doc, ROWS) == 1  # Murray's game isn't in the archive yet
+    assert doc['picks'][-1]['res'] == 'void'
     p = doc['picks']
     assert (p[0]['result'], p[0]['res'], p[0]['hrRes']) == (5, 'hit', 'miss')   # over 3.5 hits; over Hard Rock's 5.5 misses
     assert p[1]['res'] == 'hit' and p[2]['res'] == 'push' and p[3]['res'] == 'void' and 'res' not in p[4]

@@ -47,7 +47,11 @@ def grade_doc(doc, rows):
             continue
         r = find(rows, p.get('player', ''), p.get('team'))
         if r is None:
-            waiting += 1
+            ab = fix_ab('nba', (p.get('team') or '').upper())
+            if ab and any(x.get('team_ab') == ab for x in rows):  # his team's game is in the archive but he isn't: didn't play
+                p.update(res='void', result=None)
+            else:
+                waiting += 1
             continue
         if r.get('dnp'):
             p.update(res='void', result=None)
