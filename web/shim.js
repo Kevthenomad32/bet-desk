@@ -176,7 +176,7 @@ document.addEventListener('click', e => { const b = e.target.closest && e.target
   try { localStorage.setItem('bd-valkind-' + lg, b.dataset.k); } catch (_) {} window.BD_renderValue(lg); });
 window.BD_renderSixty = lg => renderSixtyFor(lg).catch(e => console.error('60% tracker', lg, e));
 function sixtyForVisible() { for (const lg of Object.keys(SX)) { const t = document.getElementById(SX[lg].tab); if (t && !t.hidden) { if (VAL_LG[lg]) window.BD_renderValue(lg); window.BD_renderSixty(lg); } } }
-function valueForVisibleNba() { const t = document.getElementById('tab-nba'); if (t && !t.hidden) window.BD_renderValue('nba'); }
+function valueForVisibleNba() { const t = document.getElementById('tab-nba'); if (t && !t.hidden) { window.BD_renderValue('nba'); window.BD_renderPm && window.BD_renderPm(); } }
 document.addEventListener('click', e => { if (e.target.closest && e.target.closest('nav.tabs button')) setTimeout(valueForVisibleNba, 50); });
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(valueForVisibleNba, 500)); else setTimeout(valueForVisibleNba, 500);
 document.addEventListener('click', e => { if (e.target.closest && e.target.closest('nav.tabs button')) setTimeout(sixtyForVisible, 50); });
@@ -289,6 +289,116 @@ function addPriceCheck() {
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', addPriceCheck); else addPriceCheck();
 window.BD_priceCheck = { parse: pcParse, quote: pcQuote };
+// ---------- PropsMadness NBA cheat sheets: upload the day's boards, see tonight's picks against Hard Rock and Pinnacle, and their graded record ----------
+// Each board image (points / rebounds / assists / threes) is read by Claude into ledger/pm/<date>; the settle job grades the picks overnight
+// (jobs/pm.py). The sheet isn't in the model: it earns a say only if its graded record beats the line.
+const PM_MKT = { points: 'pts', pts: 'pts', rebounds: 'reb', reb: 'reb', assists: 'ast', ast: 'ast', threes: 'fg3', '3-pointers': 'fg3', fg3: 'fg3' };
+const PM_NAME = { pts: 'Points', reb: 'Rebounds', ast: 'Assists', fg3: 'Threes' };
+const PM_ABBR = { pts: 'pts', reb: 'reb', ast: 'ast', fg3: '3s' };
+const PM_NEED = 150;
+const PM_PROMPT = `This image is a PropsMadness NBA "matchups" cheat sheet for one stat (points, rebounds, assists or threes). It has a BEST MATCHUPS table ("lean to the over") and a WORST MATCHUPS table ("lean to the under"), five players each.
+Return ONLY a JSON object: {"date": "YYYY-MM-DD" (from the date in the corner; year ${new Date().getFullYear()} unless that would be more than 2 months away), "stat": "points"|"rebounds"|"assists"|"threes", "picks": [ ... ]}
+Each pick: {"side": "over" for BEST rows, "under" for WORST rows, "player": name exactly as printed without the position letter (e.g. "G. Allen", "Mikel Brown Jr."), "pos": position letter, "team": the player's team abbreviation (the first team in "CHA vs WAS" / "SAC @ NOP"), "opp": the other team, "home": true if "vs", false if "@", "grade": letter grade, "line": number, "odds": over price as text like "+117", "uodds": under price as text, "last5": like "3/5", "avg": number, "ranks": [[column label as printed, rank number], ...] for the three rank columns}.
+Copy numbers exactly. Do not invent rows; if a value is unreadable use null.`;
+async function pmDocs() {
+  const me = (await getSession()).user.id;
+  const { data } = await sb.from('docs').select('id,data').eq('uid', me).eq('coll', 'ledger/pm');
+  return (data || []).map(r => ({ id: r.id, ...r.data }));
+}
+function pmClean(raw) {
+  const mk = PM_MKT[String(raw?.stat || '').toLowerCase()]; if (!mk) throw new Error('couldn\'t tell which stat this sheet is');
+  const am = v => { const n = parseInt(String(v ?? '').replace(/[^\d+-]/g, ''), 10); return isFinite(n) && Math.abs(n) >= 100 ? (n > 0 ? '+' + n : String(n)) : null; };
+  const picks = (raw.picks || []).filter(p => p && p.player && isFinite(parseFloat(p.line))).map(p => ({
+    market: mk, side: p.side === 'under' ? 'under' : 'over', player: String(p.player).replace(/\s+[GFC]$/, '').trim(), pos: p.pos || null,
+    team: String(p.team || '').toUpperCase() || null, opp: String(p.opp || '').toUpperCase() || null, home: p.home === true, grade: p.grade ? String(p.grade).trim() : null,
+    line: parseFloat(p.line), odds: am(p.odds), uodds: am(p.uodds), last5: p.last5 || null, avg: isFinite(parseFloat(p.avg)) ? parseFloat(p.avg) : null,
+    ranks: Array.isArray(p.ranks) ? p.ranks.filter(r => Array.isArray(r) && r.length === 2).map(([l, n]) => [String(l), parseInt(n, 10) || null]) : [] }));
+  if (!picks.length) throw new Error('no picks found on this sheet');
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(raw.date || '') ? raw.date : new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+  return { date, market: mk, picks };
+}
+async function pmUpload(files, status) {
+  const sample = window.claude && await window.claude.use('sample'); if (!sample) { status.textContent = 'Claude isn\'t set up for this app (ANTHROPIC_API_KEY).'; return; }
+  status.textContent = `Reading ${files.length} sheet${files.length > 1 ? 's' : ''}…`;
+  const got = await Promise.allSettled([...files].map(f => sample.json(PM_PROMPT, { images: [f], maxTokens: 3000 }).then(pmClean)));
+  const ok = got.filter(g => g.status === 'fulfilled').map(g => g.value), bad = got.filter(g => g.status === 'rejected');
+  if (!ok.length) { status.textContent = 'Couldn\'t read that: ' + (bad[0]?.reason?.message || 'unknown error'); return; }
+  const odds = await pcDoc('nbaOdds'), me = (await getSession()).user.id, byDate = {};
+  for (const s of ok) (byDate[s.date] = byDate[s.date] || []).push(s);
+  for (const [date, sheets] of Object.entries(byDate)) {
+    const { data: cur } = await sb.from('docs').select('data').eq('uid', me).eq('coll', 'ledger/pm').eq('id', date).maybeSingle();
+    const doc = cur?.data || { date, source: 'PropsMadness', picks: [] };
+    for (const s of sheets) {
+      doc.picks = (doc.picks || []).filter(p => p.market !== s.market);  // a re-upload replaces that board
+      for (const p of s.picks) {  // Hard Rock + Pinnacle at upload time, for grading at Hard Rock's line too
+        const hp = odds && pcFindProp(odds.props || [], { who: p.player, market: p.market });
+        if (hp) p.hr = { line: hp.line, odds: hp.odds ?? null, uodds: hp.uodds ?? null, pinO: hp.pinO ?? null, pinU: hp.pinU ?? null, at: new Date().toISOString() };
+        doc.picks.push(p);
+      }
+    }
+    doc.updated = new Date().toISOString();
+    const { error } = await sb.from('docs').upsert({ uid: me, coll: 'ledger/pm', id: date, data: doc }, { onConflict: 'uid,coll,id' });
+    if (error) { status.textContent = 'Couldn\'t save: ' + error.message; return; }
+  }
+  status.textContent = `Saved ${ok.map(s => PM_NAME[s.market]).join(', ')} (${ok.reduce((n, s) => n + s.picks.length, 0)} picks)` + (bad.length ? ` · ${bad.length} couldn't be read: ${bad[0].reason?.message || ''}` : '') + '.';
+  window.BD_renderPm();
+}
+// Running record = the 'pmTally' doc (closed days, folded in overnight; their sheets are deleted) + picks graded on days still open.
+function pmFold(G, picks) {  // same rules as fold() in jobs/pm.py
+  for (const p of picks) { const r = p.res; if (!r) continue;
+    const price = pcNum(p.side === 'over' ? p.odds : p.uodds), hp = pcNum(p.side === 'over' ? p.hr?.odds : p.hr?.uodds);
+    for (const k of ['all', 'side:' + p.side, 'mkt:' + p.market, 'grade:' + String(p.grade || '?')[0].toUpperCase()]) {
+      const g = G[k] = G[k] || { w: 0, l: 0, p: 0, v: 0, u: 0, hw: 0, hl: 0, hu: 0 };
+      if (r === 'void') g.v++; else if (r === 'push') g.p++; else if (r === 'hit') { g.w++; g.u += pcDec(price ?? -110) - 1; } else { g.l++; g.u -= 1; }
+      if (p.hrRes === 'hit') { g.hw++; g.hu += pcDec(hp ?? -110) - 1; } else if (p.hrRes === 'miss') { g.hl++; g.hu -= 1; } } }
+  return G;
+}
+async function pmTally() {
+  const me = (await getSession()).user.id;
+  const { data } = await sb.from('docs').select('data').eq('uid', me).eq('coll', '').eq('id', 'pmTally').maybeSingle();
+  return data?.data || null;
+}
+async function renderPmFor() {
+  const tab = document.getElementById('tab-nba'); if (!tab) return;
+  let box = tab.querySelector('.bd-pm');
+  if (!box) { box = document.createElement('div'); box.className = 'panel bd-pm'; const v = tab.querySelector('.bd-value'); v ? v.after(box) : tab.prepend(box); box.innerHTML = '<h2>PropsMadness</h2><p class="small muted">Loading…</p>'; }
+  const [docs, odds, tally] = await Promise.all([pmDocs(), pcDoc('nbaOdds'), pmTally()]);
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+  const tonight = docs.find(d => d.date === today);
+  const G = pmFold(JSON.parse(JSON.stringify(tally?.groups || {})), docs.flatMap(d => d.picks || []));
+  const zero = { w: 0, l: 0, p: 0, v: 0, u: 0, hw: 0, hl: 0, hu: 0 }, grp = k => G[k] || zero, nGraded = grp('all').w + grp('all').l;
+  const rowOf = p => {
+    const q = odds ? pcQuote({ kind: 'prop', who: p.player, side: p.side, line: p.line, market: p.market }, odds) : null;
+    const sheetPrice = p.side === 'over' ? p.odds : p.uodds;
+    let now = '<span class="muted">not on the board</span>';
+    if (q) { const moved = q.line !== p.line; const e = q.fairP != null && !moved && q.hr != null ? q.fairP * pcDec(q.hr) - 1 : null;
+      now = `${q.line}${moved ? ' <span class="muted">(moved)</span>' : ''} <b>${pcAm(q.hr)}</b>` + (q.fairP != null && !moved ? ` · fair ${pcAm(pcAmOf(q.fairP))}` : '') + (e != null ? ` <span class="${e >= 0.01 ? 'pos' : e < -0.025 ? 'neg' : 'muted'}">${e >= 0 ? '+' : '−'}${Math.abs(e * 100).toFixed(1)}%</span>` : ''); }
+    const res = p.res ? ` <b class="${p.res === 'hit' ? 'pos' : p.res === 'miss' ? 'neg' : 'muted'}">${p.res === 'void' ? 'DNP' : (p.result ?? '') + ' ' + (p.res === 'hit' ? '✓' : p.res === 'miss' ? '✗' : 'push')}</b>` : '';
+    const gc = /^A/.test(p.grade || '') ? 'win' : /^[DF]/.test(p.grade || '') ? 'loss' : 'warn';
+    return `<tr><td><b>${esc(p.player)}</b> ${p.side === 'over' ? 'o' : 'u'}${p.line} ${PM_ABBR[p.market]} ${p.grade ? `<span class="chip ${gc}">${esc(p.grade)}</span>` : ''}${res}
+      <div class="small muted">${esc(p.team || '')} ${p.home ? 'vs' : '@'} ${esc(p.opp || '')} · last 5 ${esc(p.last5 || '—')} · avg ${p.avg ?? '—'}</div>
+      <div class="small muted">${(p.ranks || []).map(([l, n]) => `${esc(l)} #${n}`).join(' · ')}</div></td>
+      <td class="r num">${esc(sheetPrice || '—')}</td><td class="r small">${now}</td></tr>`; };
+  const recRow = (label, key) => { const a = { ...grp(key) }; a.n = a.w + a.l; if (!a.n && !a.p) return ''; return `<tr><td>${esc(label)}</td><td class="r num">${a.w}–${a.l}${a.p ? '–' + a.p : ''}</td><td class="r num">${a.n ? Math.round(a.w / a.n * 1000) / 10 + '%' : '—'}</td><td class="r num ${a.u >= 0 ? 'pos' : 'neg'}">${a.u >= 0 ? '+' : '−'}${Math.abs(a.u).toFixed(2)}u</td></tr>`; };
+  const g0 = grp('all'), t = { ...g0, n: g0.w + g0.l }, thr = { w: g0.hw, l: g0.hl, u: g0.hu, n: g0.hw + g0.hl };
+  box.innerHTML = `<div class="row spread"><h2>PropsMadness</h2><label class="ghost small" style="cursor:pointer">Add today's sheets<input type="file" accept="image/*" multiple hidden class="bd-pm-file"></label></div>
+    <p class="small muted">The day's PropsMadness boards (best matchups = over, worst = under), checked against Hard Rock's current price and Pinnacle's fair price. Graded overnight. <b>Not in the model yet</b>: it gets a say only if its record beats the line over about ${PM_NEED} graded picks (${nGraded} so far). Sheets aren't kept: after a night is graded only the running record below stays.</p>
+    <p class="small" id="bdPmStatus"></p>
+    ${tonight ? `<h3 style="margin:10px 0 6px">Tonight · ${[...new Set((tonight.picks || []).map(p => PM_NAME[p.market]))].join(', ')}</h3>
+      <p class="small muted" style="margin:0 0 6px">Matchup ranks: #1 = toughest defense, #30 = softest.</p>
+      <div class="tablewrap"><table><tr><th>Pick</th><th class="r">Sheet</th><th class="r">Hard Rock now</th></tr>
+      ${['over', 'under'].flatMap(s => (tonight.picks || []).filter(p => p.side === s)).map(rowOf).join('')}</table></div>`
+      : `<p class="small muted">No sheet for today yet. Tap <b>Add today's sheets</b> and pick the board screenshots (points, rebounds, assists, threes).</p>`}
+    <h3 style="margin:14px 0 6px">Record</h3>
+    <div class="tiles">${[['Record', `${t.w}–${t.l}`, '', t.n ? `${Math.round(t.w / t.n * 1000) / 10}% at the sheet's prices` : 'Nothing graded yet'], ['Units', `${t.u >= 0 ? '+' : '−'}${Math.abs(t.u).toFixed(2)}u`, t.n ? (t.u >= 0 ? 'pos' : 'neg') : '', 'at the sheet\'s prices'], ['At Hard Rock', thr.n ? `${thr.w}–${thr.l}` : '—', '', thr.n ? `${thr.u >= 0 ? '+' : '−'}${Math.abs(thr.u).toFixed(2)}u at Hard Rock's line` : 'graded at Hard Rock\'s line when it had the prop'], ['Sample', `${nGraded}/${PM_NEED}`, '', nGraded >= PM_NEED ? 'enough to judge' : `too early to judge${tally?.days?.length ? ` · ${tally.days.length} night${tally.days.length > 1 ? 's' : ''}` : ''}`]].map(([k, v, c, sub]) => `<div class="tile"><span class="k">${k}</span><span class="v num ${c}">${v}</span><span class="s">${sub}</span></div>`).join('')}</div>
+    ${nGraded ? `<div class="tablewrap" style="margin-top:10px"><table><tr><th>Group</th><th class="r">W–L</th><th class="r">Hit</th><th class="r">Units</th></tr>
+      ${recRow('Overs (best matchups)', 'side:over')}${recRow('Unders (worst matchups)', 'side:under')}
+      ${Object.keys(PM_NAME).map(m => recRow(PM_NAME[m], 'mkt:' + m)).join('')}
+      ${['A', 'B', 'C', 'D', 'F'].map(g => recRow('Grade ' + g, 'grade:' + g)).join('')}</table></div>` : ''}`;
+}
+window.BD_renderPm = () => renderPmFor().catch(e => console.error('PropsMadness', e));
+document.addEventListener('change', e => { const f = e.target.closest && e.target.closest('.bd-pm-file'); if (!f || !f.files?.length) return;
+  const st = document.getElementById('bdPmStatus'); pmUpload(f.files, st).catch(err => { st.textContent = 'Couldn\'t read that: ' + err.message; }).finally(() => { f.value = ''; }); });
 // ---------- "Ask Claude": a chat panel on every tab; Claude answers from Kev's bets, tonight's lines and the model (claude function, mode 'chat') ----------
 function mdLite(t) {
   const lines = esc(t).split('\n'), out = []; let tbl = null;
@@ -589,7 +699,7 @@ const toB64 = f => new Promise((res, rej) => { const r = new FileReader(); r.onl
 const sampleCap = {
   async json(prompt, opts = {}) {
     const images = await Promise.all((opts.images || []).map(async f => ({ media_type: f.type || 'image/png', data: await toB64(f) })));
-    const res = await fetch(FN('claude'), { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await token(), apikey: C.supabaseAnonKey }, body: JSON.stringify({ prompt, images }) });
+    const res = await fetch(FN('claude'), { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await token(), apikey: C.supabaseAnonKey }, body: JSON.stringify({ prompt, images, ...(opts.maxTokens ? { max_tokens: opts.maxTokens } : {}) }) });
     if (res.status === 404) throw err('not_granted', 'Claude function not deployed');
     const j = await res.json(); if (!res.ok || j.error) throw err('upstream_error', j.error || 'Claude error'); return j.result;
   } };

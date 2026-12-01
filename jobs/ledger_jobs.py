@@ -6,7 +6,7 @@ import re
 
 import requests
 
-from . import calibrate, espn, sgo
+from . import calibrate, espn, pm, sgo
 from .common import ET, amer, dec, env, et_date, iso, norm, notify, now_et, now_utc, parse_iso
 from .data_jobs import archive_range
 from .legs import CATEGORY, find_player, grade, league_of, parse_label, stat_value
@@ -164,6 +164,9 @@ def settle(db):
     k = grade_nbagl(db)
     if k:
         out.append(f'{k} NBA game-line calls graded')
+    k = pm.grade(db)  # PropsMadness cheat-sheet picks (uploaded in the app)
+    if k:
+        out.append(f'{k} PropsMadness picks graded')
     # refit the probability calibration on everything graded so far (used by the next model runs and the app)
     try:  # graded props may also come from the app page, so refit every night
         out.append(calibrate.run(db))

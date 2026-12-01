@@ -42,6 +42,9 @@ class FakeDB:
     def list(self, coll):
         return [dict(copy.deepcopy(v), _id=i) for (c, i), v in self.docs.items() if c == coll]
 
+    def delete(self, path):
+        self.docs.pop(self._k(path), None)
+
     def upsert(self, table, rows, conflict):
         self.tables.setdefault(table, []).extend(rows)
 

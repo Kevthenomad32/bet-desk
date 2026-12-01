@@ -1,5 +1,5 @@
 // Claude for the Bet Desk app (your Anthropic API key, stored as the ANTHROPIC_API_KEY secret):
-// reads bet-slip screenshots and checks how parlay legs relate. Returns {result: <parsed JSON>}.
+// reads bet-slip screenshots and PropsMadness cheat sheets, and checks how parlay legs relate. Returns {result: <parsed JSON>}.
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -97,7 +97,7 @@ Deno.serve(async (req) => {
   if (!(await signedIn(req))) return json({ error: 'sign in first' }, 401);
   const key = Deno.env.get('ANTHROPIC_API_KEY');
   if (!key) return json({ error: 'ANTHROPIC_API_KEY is not set' }, 500);
-  let body: { prompt?: string; images?: { media_type: string; data: string }[]; mode?: string; messages?: { role: string; content: string }[] };
+  let body: { prompt?: string; images?: { media_type: string; data: string }[]; mode?: string; messages?: { role: string; content: string }[]; max_tokens?: number };
   try { body = await req.json(); } catch { return json({ error: 'bad request' }, 400); }
   if (body.mode === 'chat') return chat(req, key, body.messages || []);
   const prompt = String(body.prompt || '').slice(0, 20000);
@@ -110,7 +110,7 @@ Deno.serve(async (req) => {
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({ model: Deno.env.get('CLAUDE_MODEL') || 'claude-sonnet-5-5', max_tokens: 1500, messages: [{ role: 'user', content }] }),
+    body: JSON.stringify({ model: Deno.env.get('CLAUDE_MODEL') || 'claude-sonnet-5-5', max_tokens: Math.min(Math.max(Number(body.max_tokens) || 1500, 500), 4000), messages: [{ role: 'user', content }] }),  // cheat sheets need more room than a slip
   });
   const j = await r.json();
   if (!r.ok) return json({ error: j?.error?.message || 'Claude error' }, 502);
