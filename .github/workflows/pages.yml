@@ -31,6 +31,11 @@ jobs:
       - name: Write the app's config (public URL + anon key only)
         run: |
           printf "window.BD_CONFIG = { supabaseUrl: '%s', supabaseAnonKey: '%s', claudeEnabled: true };\n" "$SUPABASE_URL" "$SUPABASE_ANON_KEY" > web/config.js
+      - name: Version the app's scripts (so phones and the home-screen app load the new code, not a cached copy)
+        run: |
+          v="${GITHUB_SHA::8}"
+          sed -i -e "s#src=\"shim.js\"#src=\"shim.js?v=$v\"#" -e "s#src=\"config.js\"#src=\"config.js?v=$v\"#" web/index.html
+          grep -q "shim.js?v=$v" web/index.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
