@@ -1145,7 +1145,7 @@ $('#pf-team').replaceChildren(...TEAMS.map(t=>el('option',{value:t,text:t})));
 const clampN=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
 const numN=x=>{ if(x==null||x==='') return null; const n=parseFloat(x); return isNaN(n)?null:n; };
 const key2N=n=>{ const w=n.split(' '); return w.length>=2?w[0].slice(0,3)+' '+w.at(-1):n; };
-const DEFAULT_W={nba:{wRole:.6,wScript:1,wMatch:1,wModel:.3,wOpt:.5,wOpp:1,under:.02,off:['pts']}, nfl:{wRole:.5,wScript:1,wMatch:1,wModel:.3,wOpt:.5,under:0,off:['pass','rush','rec']}};
+const DEFAULT_W={nba:{wRole:.6,wScript:1,wMatch:1,wModel:.3,wOpt:.5,wOpp:1,under:.02,off:['pts','reb','ast','fg3','pra']}, nfl:{wRole:.5,wScript:1,wMatch:1,wModel:.3,wOpt:.5,under:0,off:['pass','rush','rec']}};
 // off: markets where the model is ignored (NBA points); under: shift toward the under (NBA overs run cold). Same as jobs/model/picks_build.py.
 const blendN=(pm,pb,W,mk)=>clampN(pb+((W.off||[]).includes(mk)?0:W.wModel)*(pm-pb)-(W.under||0),.01,.99);
 // ---------- Optimal data (viewer's Optimal connector): Hard Rock FL line + price, Pinnacle no-vig anchor, Optimal projections ----------
