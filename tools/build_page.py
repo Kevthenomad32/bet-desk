@@ -102,6 +102,7 @@ rep("Green = went over the line, red = under. Includes last season, so early gam
 
 # --- book-only markets: NFL passing joins NBA points (Nov 16 2026); calibration is skipped for 'off' markets (see jobs/model/picks_build.py) ---
 rep("nfl:{wRole:.5,wScript:1,wMatch:1,wModel:.3,wOpt:.5,under:0,off:[]}};", "nfl:{wRole:.5,wScript:1,wMatch:1,wModel:.3,wOpt:.5,under:0,off:['pass','rush','rec']}};")  # rush/rec book-only Nov 26 2026
+rep("nba:{wRole:.6,wScript:1,wMatch:1,wModel:.3,wOpt:.5,wOpp:1,under:.02,off:['pts']}", "nba:{wRole:.6,wScript:1,wMatch:1,wModel:.3,wOpt:.5,wOpp:1,under:.02,off:['pts','reb','ast','fg3','pra']}")  # every NBA market book-only Dec 15 2026
 
 # --- probability calibration (doc 'calibration', refit nightly by the settle job): same correction the hourly model uses ---
 rep("function evaluateN(p, exp, W){\n  const pm=modelOver(p.market, exp, p.line); if(pm==null) return null;\n  const pb=(p.pinO&&p.pinU)?bookOver(p.pinO,p.pinU):bookOver(p.odds,p.uodds), pf=blendN(pm,pb,W,p.market);",

@@ -6,6 +6,7 @@ CAL = {'markets': {'pts': {'a': 0.635, 'b': -0.0707}, 'pass': {'a': 0.8718, 'b':
 def test_nfl_yardage_is_book_only():
     W = P.weights({}, 'nfl')
     assert set(W['off']) == {'pass', 'rush', 'rec'}  # rush/rec projections added nothing to the line (Nov 26 2026)
+    assert set(P.weights({}, 'nba')['off']) == {'pts', 'reb', 'ast', 'fg3', 'pra'}  # every NBA market, Dec 15 2026
     for mk in ('pass', 'rush', 'rec'):
         assert P.blend(0.70, 0.52, W, mk) == 0.52  # model ignored, no NFL under shift
 
@@ -15,7 +16,8 @@ def test_book_only_markets_use_learned_book_lean(monkeypatch):
     nfl, nba = P.weights({}, 'nfl'), P.weights({}, 'nba')
     assert abs(P.book_calibrated(0.50, 'rush', nfl) - 0.4378) < 1e-3   # book 50% -> 44% over: an under lean
     assert P.book_calibrated(0.50, 'rec', nfl) is None                   # not fitted yet: falls back to the plain book price
-    assert P.book_calibrated(0.50, 'reb', nba) is None                   # model markets ignore the book lean
+    assert abs(P.book_calibrated(0.50, 'reb', nba) - 0.3775) < 1e-3   # NBA rebounds are book-only now: their learned lean applies
+    assert P.book_calibrated(0.50, 'reb', dict(nba, off=('pts',))) is None  # a market still on the model ignores the book lean
     e = P.evaluate({'market': 'rush', 'line': 60.5, 'odds': '-110', 'uodds': '-110'}, 90.0, nfl)
     assert e['side'] == 'under' and abs(e['pOver'] - P.book_calibrated(0.5, 'rush', nfl)) < 1e-9  # a big model over doesn't matter
 
@@ -27,8 +29,8 @@ def test_book_only_markets_skip_calibration(monkeypatch):
     pf = P.calibrated(P.blend(0.40, 0.54, nba, 'pts'), 'pts', nba)
     assert abs(pf - 0.52) < 1e-9 and pf >= 0.5
     assert P.calibrated(0.52, 'pass', nfl) == 0.52
-    # markets that still use the model keep their calibration
-    assert P.calibrated(0.52, 'reb', nba) != 0.52
+    # a market still on the model keeps its calibration; book-only ones (every NBA market since Dec 15 2026) don't
+    assert P.calibrated(0.52, 'reb', dict(nba, off=('pts',))) != 0.52 and P.calibrated(0.52, 'reb', nba) == 0.52
 
 
 def test_tuned_weights_cannot_drop_off_list():

@@ -19,12 +19,13 @@ def load(f):
     except Exception: return {}
     return j['data'] if isinstance(j,dict) and isinstance(j.get('data'),dict) else j
 
-DEFAULT_W = {'nba': {'wRole': 0.6, 'wScript': 1.0, 'wMatch': 1.0, 'wModel': 0.3, 'wOpt': 0.5, 'wOpp': 1.0, 'under': 0.02, 'off': ('pts',)},
+DEFAULT_W = {'nba': {'wRole': 0.6, 'wScript': 1.0, 'wMatch': 1.0, 'wModel': 0.3, 'wOpt': 0.5, 'wOpp': 1.0, 'under': 0.02, 'off': ('pts', 'reb', 'ast', 'fg3', 'pra')},
              'nfl': {'wRole': 0.5, 'wScript': 1.0, 'wMatch': 1.0, 'wModel': 0.3, 'wOpt': 0.5, 'under': 0.0, 'off': ('pass', 'rush', 'rec')}}
 # 'off': markets where the model is ignored and the book's price is used as-is (NBA points: raw model hit 45.8% on 716 graded props, Nov 1 2026;
 #        NFL passing: final picks hit 42% (31/74) vs the book's 50% over Oct 26-Nov 15 2026, Nov 16 2026; NFL rushing/receiving, Nov 26 2026:
 #        on 1,011 graded props, re-scored as v7, overs hit 39-48% whether the projection sat 15% under the line or 30% over it, so the
-#        projection added nothing the line didn't already know). The nightly calibration is
+#        projection added nothing the line didn't already know; NBA rebounds, assists, threes and PRA, Dec 15 2026: since v7 (Nov 23) the
+#        blended chance was less accurate than the book's in every NBA market and 55%+ calls lost 10-22% in each). The nightly calibration is
 #        NOT applied to these either: it is fitted on blended chances, so on a book-only market it stacks a second correction
 #        (NBA points sat ~4 pts under the book instead of the intended 0.02 and could never pick an over). pModel is still logged
 #        in the shadow ledger so the model can be switched back on when it earns it. Instead, once a book-only market has 60 graded props
